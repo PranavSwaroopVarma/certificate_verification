@@ -1,1 +1,7 @@
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\CertificateVerificationApplicationTests.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\controller\AuthControllerTest.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\controller\CertificateControllerTest.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\security\JwtUtilTest.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\service\CertificateServiceTest.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\service\OcrExtractionServiceTest.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\test\java\com\verification\certificateVerification\util\HashUtilTest.java

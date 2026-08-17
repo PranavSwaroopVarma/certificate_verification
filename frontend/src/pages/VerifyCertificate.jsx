@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { verifyCertificate } from "../api/certificateApi";
+import { QRCodeSVG } from "qrcode.react";
 
 export default function VerifyCertificate() {
   const params = useParams();
@@ -125,15 +126,35 @@ export default function VerifyCertificate() {
                   <p style={{ margin: "7px 0 0 0", fontSize: "13px", opacity: 0.9, fontWeight: "500" }}>Immutable Record Matched Successfully</p>
                 </div>
 
-                {/* Recipient */}
+                {/* Recipient / Dynamic Data */}
                 <div className="vc-card">
-                  <h4 style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", marginBottom: "16px", letterSpacing: "0.05em" }}>🎓 Recipient Identity</h4>
+                  <h4 style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", marginBottom: "16px", letterSpacing: "0.05em" }}>🎓 Authenticated Data</h4>
                   <div className="vc-detail-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
-                    <div><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Full Name</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{result.studentName}</b></div>
-                    <div><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Roll Number</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{studentId}</b></div>
-                    <div style={{ gridColumn: "span 2" }}><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Course of Study</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{result.courseName}</b></div>
+                    {result.extractedData && Object.keys(result.extractedData).length > 0 ? (
+                      Object.entries(result.extractedData).map(([key, value]) => (
+                        <div key={key}>
+                          <span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>{key}</span>
+                          <b style={{ fontSize: "16px", color: "#1e293b", wordBreak: "break-word" }}>{value}</b>
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        <div><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Full Name</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{result.studentName}</b></div>
+                        <div><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Roll Number</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{studentId}</b></div>
+                        <div style={{ gridColumn: "span 2" }}><span style={{ fontSize: "11px", textTransform: "uppercase", color: "#94a3b8", fontWeight: "800", display: "block", marginBottom: "4px" }}>Course of Study</span><b style={{ fontSize: "16px", color: "#1e293b" }}>{result.courseName}</b></div>
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {/* QR Code */}
+                {result.qrCodeUrl && (
+                  <div style={{ background: "#fff", padding: "22px", borderRadius: "20px", marginBottom: "16px", textAlign: "center", border: "1px solid #f1f5f9" }}>
+                    <h4 style={{ fontSize: "11px", textTransform: "uppercase", color: "#64748b", fontWeight: "800", marginBottom: "16px", letterSpacing: "0.05em" }}>Verify Anywhere</h4>
+                    <QRCodeSVG value={result.qrCodeUrl} size={140} level="H" includeMargin={true} />
+                    <p style={{ fontSize: "12px", color: "#64748b", marginTop: "12px" }}>Scan this QR code to view the official record.</p>
+                  </div>
+                )}
 
                 {/* Crypto evidence */}
                 <div style={{ background: "#1e293b", padding: "22px", borderRadius: "20px", marginBottom: "16px" }}>

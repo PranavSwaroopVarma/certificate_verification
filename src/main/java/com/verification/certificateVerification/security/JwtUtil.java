@@ -14,7 +14,8 @@ import io.jsonwebtoken.UnsupportedJwtException;
 @Component
 public class JwtUtil {
 
-    private static final String SECRET_KEY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855e3b0c44298fc1c149afbf4c8996fb924";
+    @org.springframework.beans.factory.annotation.Value("${jwt.secret:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855e3b0c44298fc1c149afbf4c8996fb924}")
+    private String SECRET_KEY;
 
     private final long EXPIRATION_TIME = 86400000; // 1 day
 

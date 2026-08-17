@@ -3,6 +3,7 @@ package com.verification.certificateVerification.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
 
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class CertificateService {
     private final BlockchainService blockchain;
     private final FileStorageService fileStorageService;
     private final EmailService emailService;
+    private final OcrExtractionService ocrExtractionService;
 
     @PostConstruct
     public void syncHashesToBlockchain() {
@@ -98,7 +100,7 @@ public class CertificateService {
         // EXAMPLE: STU101-5
         String certificateKey = studentId + "-" + certificateId;
 
-        // Step 4: Generate hash
+        // Step 4: Generate hash (legacy - will be updated by registerCertificate)
         String hash = HashUtil.sha256(certificateKey);
 
         // Step 5: Store hash on blockchain
@@ -117,6 +119,53 @@ public class CertificateService {
         temp.setBlockchainTx(txHash);
         temp.setIssuedAt(Instant.now());
         temp.setPdfUrl(pdfUrl);
+
+        return certRepo.save(temp);
+    }
+
+    public Map<String, String> extractCertificateData(MultipartFile file) throws Exception {
+        return ocrExtractionService.extractDynamicFields(file);
+    }
+
+    public Certificate registerCertificate(String studentId, Map<String, String> extractedData, MultipartFile file) throws Exception {
+        // Step 1: Validate student
+        Student student = studentRepo.findByStudentId(studentId)
+                .orElseThrow(() -> new RuntimeException("Student not found"));
+
+        // Step 2: Create empty certificate
+        Certificate temp = new Certificate();
+        temp.setStudent(student);
+        temp.setExtractedData(extractedData);
+        certRepo.save(temp);
+
+        Long certificateId = temp.getId();
+        String certificateName = file != null ? file.getOriginalFilename() : "Certificate";
+        String certificateKey = studentId + "-" + certificateId;
+
+        // Step 4: Generate canonical hash
+        String hash = HashUtil.hashCertificateData(certificateKey, extractedData);
+
+        // Step 5: Store hash on blockchain
+        String txHash = blockchain.storeHash(certificateKey, hash);
+
+        // Step 6: Save PDF locally
+        String pdfUrl = null;
+        if (file != null) {
+            String savedFileName = fileStorageService.saveFile(file, studentId);
+            pdfUrl = "http://localhost:8080/api/files/" + savedFileName;
+        }
+
+        // Step 7: Update certificate
+        temp.setCertificateKey(certificateKey);
+        temp.setCertificateName(certificateName);
+        temp.setHash(hash);
+        temp.setBlockchainTx(txHash);
+        temp.setIssuedAt(Instant.now());
+        temp.setPdfUrl(pdfUrl);
+        temp.setStatus(com.verification.certificateVerification.model.CertificateStatus.REGISTERED);
+        
+        // Example QR Code URL (Will be implemented later if needed)
+        temp.setQrCodeUrl("http://localhost:3000/verify/" + studentId + "/" + certificateId);
 
         return certRepo.save(temp);
     }
@@ -148,8 +197,8 @@ public class CertificateService {
             return false; // fake certificate attempt
         }
 
-        // Step 3: Recreate hash
-        String recalculatedHash = HashUtil.sha256(cert.getCertificateKey());
+        // Step 3: Recreate hash using dynamic fields
+        String recalculatedHash = HashUtil.hashCertificateData(cert.getCertificateKey(), cert.getExtractedData());
 
         // Step 4: Fetch hash from blockchain
         String storedHash = blockchain.getHash(cert.getCertificateKey());
@@ -249,8 +298,8 @@ public Certificate verifyAndGetCertificate(String studentId, Long certificateId)
         );
     }
 
-    // Step 3: Recalculate hash using the same SHA-256 algorithm used during issuance
-    String recalculatedHash = HashUtil.sha256(certKey);
+    // Step 3: Recalculate hash using the same algorithm used during issuance
+    String recalculatedHash = HashUtil.hashCertificateData(certKey, cert.getExtractedData());
     log.info("Recalculated hash using SHA-256 - Certificate Key='{}', Recalculated Hash='{}'", certKey, recalculatedHash);
 
     if (dbHash == null || dbHash.trim().isEmpty()) {

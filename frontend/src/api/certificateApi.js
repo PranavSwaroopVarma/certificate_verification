@@ -9,9 +9,26 @@ export const issueCertificate = (studentId, file) => {
   formData.append("file", file);
 
   return api.post("/certificates/issue", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};
+
+export const extractCertificate = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return api.post("/certificates/extract", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};
+
+export const registerCertificate = (studentId, fields, file) => {
+  const formData = new FormData();
+  formData.append("studentId", studentId);
+  formData.append("fields", JSON.stringify(fields));
+  if (file) formData.append("file", file);
+
+  return api.post("/certificates/register", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
   });
 };
 

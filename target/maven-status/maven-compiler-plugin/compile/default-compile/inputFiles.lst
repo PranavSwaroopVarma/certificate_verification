@@ -8,11 +8,16 @@ D:\Documents\certificate-verification-blockchain-main\certificate-verification-b
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\controller\FileViewController.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\controller\StudentController.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\Certificate.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\CertificateStatus.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\Institution.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\Student.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\User.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\model\VerificationRecord.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\repository\CertificateRepository.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\repository\InstitutionRepository.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\repository\StudentRepository.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\repository\UserRepository.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\repository\VerificationRecordRepository.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\security\JwtFilter.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\security\JwtUtil.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\security\SecurityConfig.java
@@ -20,6 +25,7 @@ D:\Documents\certificate-verification-blockchain-main\certificate-verification-b
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\service\CertificateService.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\service\EmailService.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\service\FileStorageService.java
+D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\service\OcrExtractionService.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\service\StudentService.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\util\HashUtil.java
 D:\Documents\certificate-verification-blockchain-main\certificate-verification-blockchain-main\src\main\java\com\verification\certificateVerification\util\VerificationException.java

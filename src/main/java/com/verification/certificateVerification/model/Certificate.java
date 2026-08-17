@@ -8,6 +8,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.Column;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import java.util.Map;
+import java.util.HashMap;
 
 @Entity
 public class Certificate {
@@ -26,6 +34,21 @@ public class Certificate {
     private String pdfUrl;  
     
     private String certificateKey;   // UNIQUE
+
+    private String qrCodeUrl;
+
+    @Enumerated(EnumType.STRING)
+    private CertificateStatus status = CertificateStatus.REGISTERED;
+
+    @ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @CollectionTable(name = "certificate_extracted_data", joinColumns = @JoinColumn(name = "certificate_id"))
+    @MapKeyColumn(name = "field_key")
+    @Column(name = "field_value", columnDefinition = "TEXT")
+    private Map<String, String> extractedData = new HashMap<>();
+
+    @ManyToOne
+    @JoinColumn(name = "institution_id")
+    private Institution institution;
 
     @ManyToOne
     @JoinColumn(name = "student_id")
@@ -56,4 +79,16 @@ public class Certificate {
 
     public String getCertificateKey() { return certificateKey; }
     public void setCertificateKey(String certificateKey) { this.certificateKey = certificateKey;}
+
+    public String getQrCodeUrl() { return qrCodeUrl; }
+    public void setQrCodeUrl(String qrCodeUrl) { this.qrCodeUrl = qrCodeUrl; }
+
+    public CertificateStatus getStatus() { return status; }
+    public void setStatus(CertificateStatus status) { this.status = status; }
+
+    public Map<String, String> getExtractedData() { return extractedData; }
+    public void setExtractedData(Map<String, String> extractedData) { this.extractedData = extractedData; }
+
+    public Institution getInstitution() { return institution; }
+    public void setInstitution(Institution institution) { this.institution = institution; }
 }

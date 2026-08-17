@@ -60,7 +60,60 @@ public ResponseEntity<?> issueCertificate(
             "studentId", cert.getStudent().getStudentId(),
             "studentName", cert.getStudent().getName()
     ));
-}
+    }
+
+    /**
+     * EXTRACT DATA FROM CERTIFICATE (Step 1)
+     */
+    @PostMapping(value = "/extract", consumes = "multipart/form-data")
+    public ResponseEntity<?> extractCertificateData(@RequestParam("file") MultipartFile file) {
+        try {
+            Map<String, String> extractedData = certificateService.extractCertificateData(file);
+            return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", extractedData
+            ));
+        } catch (Exception e) {
+            log.error("Failed to extract data", e);
+            return ResponseEntity.status(500).body(Map.of(
+                "success", false,
+                "error", e.getMessage()
+            ));
+        }
+    }
+
+    /**
+     * REGISTER CERTIFICATE (Step 2)
+     */
+    @PostMapping(value = "/register", consumes = "multipart/form-data")
+    public ResponseEntity<?> registerCertificate(
+            @RequestParam String studentId,
+            @RequestParam("fields") String fieldsJson,
+            @RequestParam(value = "file", required = false) MultipartFile file
+    ) {
+        try {
+            // Parse fieldsJson to Map
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            Map<String, String> extractedData = mapper.readValue(fieldsJson, new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>(){});
+            
+            Certificate cert = certificateService.registerCertificate(studentId, extractedData, file);
+
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "certificateId", cert.getId(),
+                    "certificateKey", cert.getCertificateKey(),
+                    "pdfUrl", cert.getPdfUrl(),
+                    "qrCodeUrl", cert.getQrCodeUrl(),
+                    "issuedAt", cert.getIssuedAt()
+            ));
+        } catch (Exception e) {
+            log.error("Failed to register certificate", e);
+            return ResponseEntity.status(500).body(Map.of(
+                "success", false,
+                "error", e.getMessage()
+            ));
+        }
+    }
 
     /**
      * VERIFY CERTIFICATE
@@ -164,6 +217,8 @@ public ResponseEntity<?> verifyCertificate(@RequestBody Map<String, Object> requ
         response.put("certificateHash", cert.getHash());
         response.put("transactionHash", cert.getBlockchainTx());
         response.put("pdfUrl", cert.getPdfUrl());
+        response.put("qrCodeUrl", cert.getQrCodeUrl());
+        response.put("extractedData", cert.getExtractedData());
 
         return ResponseEntity.ok(response);
 

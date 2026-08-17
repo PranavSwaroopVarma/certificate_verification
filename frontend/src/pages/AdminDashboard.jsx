@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import api from "../api/axios";
-import { issueCertificate } from "../api/certificateApi";
 import { getAllStudents, updateStudent } from "../api/studentApi";
+import IssueCertificate from "./IssueCertificate";
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("add");
@@ -15,8 +15,6 @@ export default function AdminDashboard() {
     degreeType: "B.Tech", academicYear: "", dateOfBirth: ""
   });
   const [studentMsg, setStudentMsg] = useState({ text: "", isError: false });
-  const [certForm, setCertForm] = useState({ studentId: "", file: null });
-  const [certMsg, setCertMsg] = useState({ text: "", isError: false });
 
   useEffect(() => {
     if (activeTab === "records") loadStudents();
@@ -46,15 +44,7 @@ export default function AdminDashboard() {
 
   const handleEditClick = (s) => { setStudent(s); setIsEditing(true); setActiveTab("add"); setStudentMsg({ text: "", isError: false }); };
 
-  const handleIssueCert = async () => {
-    if (!certForm.file) return setCertMsg({ text: "Please upload a PDF", isError: true });
-    setLoading(true);
-    try {
-      await issueCertificate(certForm.studentId, certForm.file);
-      setCertMsg({ text: "Certificate issued successfully!", isError: false });
-    } catch (err) { setCertMsg({ text: "Issuance failed", isError: true }); }
-    finally { setLoading(false); }
-  };
+
 
   const inputStyle = { width: "100%", padding: "12px", borderRadius: "8px", border: "1px solid #dfe6e9", fontSize: "1rem", boxSizing: "border-box", fontFamily: "inherit" };
   const labelStyle = { display: "block", marginBottom: "8px", fontSize: "0.88rem", fontWeight: "600", color: "#34495e" };
@@ -205,22 +195,8 @@ export default function AdminDashboard() {
 
           {/* ISSUE CERTIFICATE */}
           {activeTab === "issue" && (
-            <section>
-              <div style={{ marginBottom: "18px" }}>
-                <label style={labelStyle}>Student ID</label>
-                <input style={inputStyle} placeholder="Enter ID to link certificate" value={certForm.studentId} onChange={(e) => setCertForm({ ...certForm, studentId: e.target.value })} />
-              </div>
-              <div style={{ marginBottom: "18px" }}>
-                <label style={labelStyle}>Certificate PDF</label>
-                <div style={{ border: "2px dashed #cbd5e0", padding: "24px", textAlign: "center", borderRadius: "8px", background: "#f8fafc" }}>
-                  <input type="file" accept="application/pdf" onChange={(e) => setCertForm({ ...certForm, file: e.target.files[0] })} style={{ maxWidth: "100%" }} />
-                  <p style={{ fontSize: "0.78rem", color: "#718096", marginTop: "8px" }}>Upload the official signed PDF certificate</p>
-                </div>
-              </div>
-              <button className="adm-btn" onClick={handleIssueCert} disabled={loading}>
-                {loading ? "Issuing..." : "Verify & Issue Certificate"}
-              </button>
-              {certMsg.text && <div style={statusStyle(certMsg.isError)}>{certMsg.text}</div>}
+            <section style={{ margin: "-28px" }}>
+              <IssueCertificate />
             </section>
           )}
         </div>

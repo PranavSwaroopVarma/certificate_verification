@@ -17,4 +17,16 @@ public class HashUtil {
             throw new RuntimeException(e);
         }
     }
+    public static String hashCertificateData(String certificateKey, java.util.Map<String, String> data) {
+        StringBuilder dataToHash = new StringBuilder(certificateKey);
+        if (data != null) {
+            // Sort keys to ensure deterministic hashing
+            java.util.List<String> keys = new java.util.ArrayList<>(data.keySet());
+            java.util.Collections.sort(keys);
+            for (String key : keys) {
+                dataToHash.append("|").append(key).append(":").append(data.get(key));
+            }
+        }
+        return sha256(dataToHash.toString());
+    }
 }

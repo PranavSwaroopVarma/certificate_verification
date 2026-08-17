@@ -10,7 +10,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.verification.certificateVerification.model.User;
 import com.verification.certificateVerification.repository.UserRepository;
 
+import org.springframework.context.annotation.Profile;
+
 @Configuration
+@Profile("!test")
 public class AdminInitializer {
 
     @Bean
