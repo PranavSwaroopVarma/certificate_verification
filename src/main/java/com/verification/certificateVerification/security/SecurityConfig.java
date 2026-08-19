@@ -62,8 +62,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/certificates/student/**").permitAll()
 
                 // Admin protected — certificate issuance requires ADMIN role
-                .requestMatchers("/api/certificates/issue", "/api/certificates/extract", "/api/certificates/register").hasRole("ADMIN")
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/certificates/issue", "/api/certificates/extract", "/api/certificates/register").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
 
                 // All other requests require JWT
                 .anyRequest().authenticated()

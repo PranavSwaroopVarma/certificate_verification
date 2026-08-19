@@ -61,6 +61,10 @@ class CertificateServiceTest {
 
         // Input data
         Map<String, String> fields = new HashMap<>();
+        fields.put("documentType", "CERTIFICATE");
+        fields.put("certificateTitle", "Degree");
+        fields.put("organization", "Test University");
+        fields.put("studentName", "John Doe");
         fields.put("Course", "Blockchain");
         fields.put("Grade", "A+");
 
@@ -104,11 +108,11 @@ class CertificateServiceTest {
     }
 
     @Test
-    void testRegister_StudentNotFound() {
+    void testRegister_InvalidDocument() {
         MockMultipartFile file = new MockMultipartFile("file", "test.pdf", "application/pdf", "dummy".getBytes());
-        Exception exception = assertThrows(RuntimeException.class, () -> {
+        Exception exception = assertThrows(com.verification.certificateVerification.util.VerificationException.class, () -> {
             certificateService.registerCertificate("UNKNOWN", new HashMap<>(), file);
         });
-        assertEquals("Student not found", exception.getMessage());
+        assertEquals("We could not extract the required certificate information. Please upload a clear original document.", exception.getMessage());
     }
 }

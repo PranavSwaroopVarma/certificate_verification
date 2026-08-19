@@ -76,9 +76,9 @@ class OcrExtractionServiceTest {
         
         java.util.Map<String, String> extracted = ocrService.extractDynamicFields(mockFile);
         System.out.println("Real Image Extraction: " + extracted);
-        assertTrue(extracted.containsKey("Student Name"), "Should contain Student Name");
-        assertEquals("Alice Smith", extracted.get("Student Name"));
-        assertTrue(extracted.get("Course").contains("Computer Science"), "Course should contain Computer Science");
+        assertTrue(extracted.containsKey("recipientName"), "Should contain recipientName");
+        assertEquals("Alice Smith", extracted.get("recipientName"));
+        assertTrue(extracted.get("courseName").contains("Computer Science"), "Course should contain Computer Science");
     }
 
     @Test
@@ -90,8 +90,8 @@ class OcrExtractionServiceTest {
         
         java.util.Map<String, String> extracted = ocrService.extractDynamicFields(mockFile);
         System.out.println("Scanned PDF Extraction: " + extracted);
-        assertTrue(extracted.containsKey("Student Name"), "Should contain Student Name");
-        assertEquals("Alice Smith", extracted.get("Student Name"));
-        assertTrue(extracted.get("Course").contains("Computer Science"), "Course should contain Computer Science");
+        assertTrue(extracted.containsKey("recipientName"), "Should contain recipientName");
+        assertEquals("Alice Smith", extracted.get("recipientName"));
+        assertTrue(extracted.get("courseName").contains("Computer Science"), "Course should contain Computer Science");
     }
 }

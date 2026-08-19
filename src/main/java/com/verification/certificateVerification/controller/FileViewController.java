@@ -31,8 +31,13 @@ public class FileViewController {
                 return ResponseEntity.notFound().build();
             }
 
+            String mimeType = java.nio.file.Files.probeContentType(filePath);
+            if (mimeType == null) {
+                mimeType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
+            }
+
             return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_PDF)
+                    .contentType(MediaType.parseMediaType(mimeType))
                     .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         "inline; filename=\"" + filename + "\""

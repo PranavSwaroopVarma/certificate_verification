@@ -15,6 +15,9 @@ export default function AdminDashboard() {
     degreeType: "B.Tech", academicYear: "", dateOfBirth: ""
   });
   const [studentMsg, setStudentMsg] = useState({ text: "", isError: false });
+  const [selectedStudentForCerts, setSelectedStudentForCerts] = useState(null);
+  const [studentCerts, setStudentCerts] = useState([]);
+  const [certLoading, setCertLoading] = useState(false);
 
   useEffect(() => {
     if (activeTab === "records") loadStudents();
@@ -23,6 +26,43 @@ export default function AdminDashboard() {
   const loadStudents = async () => {
     try { const res = await getAllStudents(); setStudents(res.data); }
     catch (err) { console.error("Failed to load students", err); }
+  };
+
+  const loadStudentCertificates = async (studentId) => {
+    setCertLoading(true);
+    try {
+      const res = await api.get(`/certificates/student/${studentId}`);
+      if (Array.isArray(res.data)) {
+        setStudentCerts(res.data);
+      } else if (res.data && Array.isArray(res.data.certificates)) {
+        setStudentCerts(res.data.certificates);
+      } else {
+        setStudentCerts([]);
+      }
+    } catch (err) {
+      console.error("Failed to load certificates", err);
+      setStudentCerts([]);
+    } finally {
+      setCertLoading(false);
+    }
+  };
+
+  const handleManageCerts = (s) => {
+    setSelectedStudentForCerts(s);
+    loadStudentCertificates(s.studentId);
+  };
+
+  const handleRevoke = async (certId) => {
+    if (!window.confirm("Are you sure you want to revoke this document? This action is permanent.")) return;
+    try {
+      await api.post(`/certificates/${certId}/revoke`);
+      alert("Certificate revoked successfully.");
+      if (selectedStudentForCerts) {
+        loadStudentCertificates(selectedStudentForCerts.studentId);
+      }
+    } catch (err) {
+      alert("Failed to revoke certificate");
+    }
   };
 
   const handleAddStudent = async () => {
@@ -44,8 +84,6 @@ export default function AdminDashboard() {
 
   const handleEditClick = (s) => { setStudent(s); setIsEditing(true); setActiveTab("add"); setStudentMsg({ text: "", isError: false }); };
 
-
-
   const inputStyle = { width: "100%", padding: "12px", borderRadius: "8px", border: "1px solid #dfe6e9", fontSize: "1rem", boxSizing: "border-box", fontFamily: "inherit" };
   const labelStyle = { display: "block", marginBottom: "8px", fontSize: "0.88rem", fontWeight: "600", color: "#34495e" };
   const statusStyle = (isError) => ({ padding: "12px", borderRadius: "6px", marginTop: "14px", fontSize: "0.9rem", backgroundColor: isError ? "#fff5f5" : "#f0fff4", color: isError ? "#c53030" : "#2f855a", border: `1px solid ${isError ? "#feb2b2" : "#9ae6b4"}` });
@@ -66,12 +104,15 @@ export default function AdminDashboard() {
         .adm-btn:disabled { opacity: 0.65; cursor: not-allowed; }
         .adm-radio-group { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
         .adm-radio-opt { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 0.9rem; }
-        /* Responsive table */
         .adm-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; border-radius: 8px; }
         .adm-table { width: 100%; border-collapse: collapse; min-width: 420px; }
         .adm-th { text-align: left; padding: 12px; border-bottom: 2px solid #eee; color: #7f8c8d; font-size: 0.85rem; white-space: nowrap; }
         .adm-td { padding: 12px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
-        .adm-action-btn { padding: 7px 14px; border-radius: 6px; border: none; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: white; background: #f39c12; white-space: nowrap; }
+        .adm-action-btn { padding: 7px 14px; border-radius: 6px; border: none; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: white; background: #f39c12; white-space: nowrap; margin-right: 8px; }
+        .adm-action-btn-danger { background: #e74c3c; }
+        .adm-action-btn-danger:hover { background: #c0392b; }
+        .adm-modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .adm-modal { background: white; padding: 30px; border-radius: 12px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; }
         @media (max-width: 600px) {
           .adm-grid { grid-template-columns: 1fr; gap: 0; }
           .adm-card { padding: 20px 16px; }
@@ -85,7 +126,6 @@ export default function AdminDashboard() {
       <div className="adm-container">
         <h2 style={{ textAlign: "center", marginBottom: "28px", color: "#2c3e50", fontFamily: "'Inter', sans-serif", fontWeight: "700" }}>Admin Management</h2>
 
-        {/* Tabs */}
         <div className="adm-tabs">
           <button className={`adm-tab-btn ${activeTab === "add" ? "active" : "inactive"}`} onClick={() => { setActiveTab("add"); setIsEditing(false); }}>
             {isEditing ? "✏️ Edit Record" : "➕ Add Student"}
@@ -99,7 +139,6 @@ export default function AdminDashboard() {
         </div>
 
         <div className="adm-card">
-          {/* ADD / EDIT STUDENT */}
           {activeTab === "add" && (
             <section>
               <div className="adm-grid">
@@ -160,7 +199,6 @@ export default function AdminDashboard() {
             </section>
           )}
 
-          {/* RECORDS */}
           {activeTab === "records" && (
             <section>
               <p style={{ fontSize: "0.83rem", color: "#666", marginBottom: "14px" }}>
@@ -184,6 +222,7 @@ export default function AdminDashboard() {
                         <td className="adm-td">{s.courseName}</td>
                         <td className="adm-td">
                           <button className="adm-action-btn" onClick={() => handleEditClick(s)}>Edit Profile</button>
+                          <button className="adm-action-btn" style={{background:"#3498db"}} onClick={() => handleManageCerts(s)}>Manage Documents</button>
                         </td>
                       </tr>
                     ))}
@@ -193,7 +232,6 @@ export default function AdminDashboard() {
             </section>
           )}
 
-          {/* ISSUE CERTIFICATE */}
           {activeTab === "issue" && (
             <section style={{ margin: "-28px" }}>
               <IssueCertificate />
@@ -201,6 +239,44 @@ export default function AdminDashboard() {
           )}
         </div>
       </div>
+
+      {selectedStudentForCerts && (
+        <div className="adm-modal-overlay">
+          <div className="adm-modal">
+            <h3 style={{marginTop:0}}>Manage Documents: {selectedStudentForCerts.name}</h3>
+            {certLoading ? (
+              <p>Loading documents...</p>
+            ) : studentCerts.length === 0 ? (
+              <p>No documents found for this student.</p>
+            ) : (
+              <div className="adm-table-wrap">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th className="adm-th">Cert ID</th>
+                      <th className="adm-th">Name</th>
+                      <th className="adm-th">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {studentCerts.map((c) => (
+                      <tr key={c.certificateId}>
+                        <td className="adm-td">{c.certificateId}</td>
+                        <td className="adm-td">{c.certificateName || "Document"}</td>
+                        <td className="adm-td">
+                          <button className="adm-action-btn adm-action-btn-danger" onClick={() => handleRevoke(c.certificateId)}>Revoke</button>
+                          <a href={c.pdfUrl} target="_blank" rel="noopener noreferrer" style={{fontSize: "0.82rem", marginLeft:"10px", color:"#3498db", fontWeight:"bold", textDecoration:"none"}}>View</a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <button className="adm-btn" style={{marginTop:"20px"}} onClick={() => setSelectedStudentForCerts(null)}>Close</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,6 +11,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('verify');
   
   // Verify State
+  const [verifyMode, setVerifyMode] = useState('upload');
+  const [verifyImage, setVerifyImage] = useState(null);
   const [verifyStudentId, setVerifyStudentId] = useState('');
   const [verifyCertId, setVerifyCertId] = useState('');
   const [verifyResult, setVerifyResult] = useState(null);
@@ -36,6 +38,33 @@ export default function App() {
       setVerifyResult(res.data);
     } catch (err) {
       setVerifyResult(err.response?.data || { error: 'Verification failed' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const pickVerifyImage = async () => {
+    let result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 1 });
+    if (!result.canceled) setVerifyImage(result.assets[0]);
+  };
+
+  const takeVerifyPhoto = async () => {
+    const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+    if (permissionResult.granted === false) return alert("Camera permission required!");
+    const result = await ImagePicker.launchCameraAsync();
+    if (!result.canceled) setVerifyImage(result.assets[0]);
+  };
+
+  const handleVerifyUpload = async () => {
+    if (!verifyImage) return Alert.alert('Error', 'Please select a document image first.');
+    setLoading(true); setVerifyResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', { uri: verifyImage.uri, name: 'verify_doc.jpg', type: 'image/jpeg' });
+      const res = await axios.post(`${API_BASE_URL}/verify-document`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setVerifyResult(res.data);
+    } catch (err) {
+      setVerifyResult(err.response?.data || { verified: false, verificationStatus: "UNABLE_TO_VERIFY", message: 'Verification failed' });
     } finally {
       setLoading(false);
     }
@@ -141,28 +170,84 @@ export default function App() {
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         
-        {/* === VERIFY TAB === */}
+                {/* === VERIFY TAB === */}
         {activeTab === 'verify' && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Verify Certificate</Text>
-            <TextInput style={styles.input} placeholder="Student ID" value={verifyStudentId} onChangeText={setVerifyStudentId} />
-            <TextInput style={styles.input} placeholder="Certificate ID" value={verifyCertId} onChangeText={setVerifyCertId} keyboardType="numeric" />
+            <Text style={styles.cardTitle}>Verify Document</Text>
             
-            <TouchableOpacity style={styles.btn} onPress={handleVerify} disabled={loading}>
-              <Text style={styles.btnText}>{loading ? 'Verifying...' : 'Verify Now'}</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', marginBottom: 15 }}>
+              <TouchableOpacity onPress={() => setVerifyMode('upload')} style={[styles.btnSecondary, verifyMode === 'upload' && {backgroundColor: '#2563eb'}]}>
+                <Text style={[styles.btnTextSecondary, verifyMode === 'upload' && {color: '#fff'}]}>By Upload</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setVerifyMode('id')} style={[styles.btnSecondary, verifyMode === 'id' && {backgroundColor: '#2563eb'}]}>
+                <Text style={[styles.btnTextSecondary, verifyMode === 'id' && {color: '#fff'}]}>By ID</Text>
+              </TouchableOpacity>
+            </View>
+
+            {verifyMode === 'id' && (
+              <>
+                <TextInput style={styles.input} placeholder="Student ID" value={verifyStudentId} onChangeText={setVerifyStudentId} />
+                <TextInput style={styles.input} placeholder="Certificate ID" value={verifyCertId} onChangeText={setVerifyCertId} keyboardType="numeric" />
+                <TouchableOpacity style={styles.btn} onPress={handleVerify} disabled={loading}>
+                  <Text style={styles.btnText}>{loading ? 'Verifying...' : 'Verify Now'}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            {verifyMode === 'upload' && (
+              <>
+                <Text style={styles.subtitle}>Upload Document to Verify</Text>
+                <View style={styles.imagePickerRow}>
+                  <TouchableOpacity style={styles.btnSecondary} onPress={pickVerifyImage}><Text style={styles.btnTextSecondary}>Gallery</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.btnSecondary} onPress={takeVerifyPhoto}><Text style={styles.btnTextSecondary}>Camera</Text></TouchableOpacity>
+                </View>
+                {verifyImage && <Image source={{ uri: verifyImage.uri }} style={styles.previewImage} />}
+                <TouchableOpacity style={[styles.btn, { marginTop: 20 }]} onPress={handleVerifyUpload} disabled={loading || !verifyImage}>
+                  <Text style={styles.btnText}>{loading ? 'Uploading & Verifying...' : 'Upload & Verify'}</Text>
+                </TouchableOpacity>
+              </>
+            )}
 
             {verifyResult && (
-              <View style={[styles.resultBox, verifyResult.verified ? styles.resultSuccess : styles.resultError]}>
-                <Text style={styles.resultTitle}>{verifyResult.verified ? '✅ Authenticity Confirmed' : '🚫 Validation Failed'}</Text>
-                {verifyResult.verified ? (
+              <View style={[styles.resultBox, verifyResult.verified ? styles.resultSuccess : (verifyResult.verificationStatus === 'NOT_REGISTERED' ? styles.resultNeutral : styles.resultError)]}>
+                <Text style={styles.resultTitle}>
+                  {verifyResult.verificationStatus === 'AUTHENTIC' ? '✅ AUTHENTIC / VERIFIED' 
+                    : (verifyResult.verificationStatus === 'TAMPERED' ? '⚠️ TAMPERED / MODIFIED' 
+                    : (verifyResult.verificationStatus === 'NOT_REGISTERED' ? '❌ NOT REGISTERED' : '⚠️ UNABLE TO VERIFY'))}
+                </Text>
+                
+                <Text style={[styles.resultText, { fontWeight: 'bold' }]}>{verifyResult.message}</Text>
+
+                {verifyResult.verificationStatus === 'AUTHENTIC' && (
                   <>
-                    <Text style={styles.resultText}>Name: {verifyResult.studentName}</Text>
-                    <Text style={styles.resultText}>Course: {verifyResult.courseName}</Text>
-                    <Text style={styles.resultText}>Hash: {verifyResult.certificateHash?.substring(0, 16)}...</Text>
+                    <Text style={styles.resultText}>Document Type: {verifyResult.documentType?.replace(/_/g, ' ')}</Text>
+                    {verifyResult.registeredData && Object.entries(verifyResult.registeredData).filter(([k]) => k !== 'subjectsJson' && k !== 'resumeJson').map(([k, v]) => (
+                       <Text key={k} style={styles.resultText}><Text style={{ fontWeight: 'bold' }}>{k}:</Text> {v}</Text>
+                    ))}
+                    <Text style={[styles.resultText, { fontSize: 11, color: '#64748b', marginTop: 8 }]}>SHA-256: {verifyResult.hashVerification?.calculatedHash || verifyResult.certificateHash?.substring(0,20)}...</Text>
                   </>
-                ) : (
-                  <Text style={styles.resultText}>{verifyResult.message || verifyResult.error}</Text>
+                )}
+                
+                {verifyResult.verificationStatus === 'TAMPERED' && (
+                  <>
+                    <Text style={[styles.resultText, { color: '#991b1b', fontWeight: 'bold', marginTop: 10 }]}>Uploaded Extracted Details:</Text>
+                    {verifyResult.uploadedData && Object.entries(verifyResult.uploadedData).filter(([k]) => k !== 'subjectsJson' && k !== 'resumeJson').map(([k, v]) => (
+                       <Text key={`up_${k}`} style={styles.resultText}>{k}: {v}</Text>
+                    ))}
+                    <Text style={[styles.resultText, { color: '#334155', fontWeight: 'bold', marginTop: 10 }]}>Registered Details:</Text>
+                    {verifyResult.registeredData && Object.entries(verifyResult.registeredData).filter(([k]) => k !== 'subjectsJson' && k !== 'resumeJson').map(([k, v]) => (
+                       <Text key={`reg_${k}`} style={styles.resultText}>{k}: {v}</Text>
+                    ))}
+                  </>
+                )}
+
+                {verifyResult.verificationStatus === 'NOT_REGISTERED' && verifyResult.uploadedData && (
+                  <>
+                    <Text style={[styles.resultText, { color: '#991b1b', fontWeight: 'bold', marginTop: 10 }]}>Extracted Information — UNVERIFIED:</Text>
+                    {Object.entries(verifyResult.uploadedData).filter(([k]) => k !== 'subjectsJson' && k !== 'resumeJson').map(([k, v]) => (
+                       <Text key={`unv_${k}`} style={styles.resultText}>{k}: {v}</Text>
+                    ))}
+                  </>
                 )}
               </View>
             )}
@@ -252,6 +337,7 @@ const styles = StyleSheet.create({
   resultBox: { marginTop: 20, padding: 15, borderRadius: 10, borderWidth: 1 },
   resultSuccess: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
   resultError: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
+  resultNeutral: { backgroundColor: '#fff', borderColor: '#cbd5e1' },
   resultTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 10, color: '#1e293b' },
   resultText: { fontSize: 14, color: '#334155', marginBottom: 5 },
   dataBox: { backgroundColor: '#f8fafc', padding: 15, borderRadius: 10, marginBottom: 15 },

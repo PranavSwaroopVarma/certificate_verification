@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
+import java.util.HashMap;
 
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
@@ -124,13 +125,27 @@ public class CertificateService {
     }
 
     public Map<String, String> extractCertificateData(MultipartFile file) throws Exception {
-        return ocrExtractionService.extractDynamicFields(file);
+        Map<String, String> data = ocrExtractionService.extractDynamicFields(file);
+        validateDocumentData(data);
+        return data;
     }
 
     public Certificate registerCertificate(String studentId, Map<String, String> extractedData, MultipartFile file) throws Exception {
-        // Step 1: Validate student
+        validateDocumentData(extractedData);
+        // Step 1: Validate or auto-provision student record
         Student student = studentRepo.findByStudentId(studentId)
-                .orElseThrow(() -> new RuntimeException("Student not found"));
+                .orElseGet(() -> {
+                    Student s = new Student();
+                    s.setStudentId(studentId);
+                    String name = extractedData != null ? extractedData.getOrDefault("recipientName", "Recipient (" + studentId + ")") : "Recipient (" + studentId + ")";
+                    s.setName(name);
+                    s.setEmail(studentId.toLowerCase().replaceAll("[^a-z0-9]", "") + "@system.local");
+                    s.setCourseName(extractedData != null ? extractedData.getOrDefault("courseName", "General Credential") : "General Credential");
+                    s.setAcademicYear(extractedData != null ? extractedData.getOrDefault("issueDate", "2024") : "2024");
+                    s.setDegreeType("Certificate");
+                    s.setDateOfBirth("2000-01-01");
+                    return studentRepo.save(s);
+                });
 
         // Step 2: Create empty certificate
         Certificate temp = new Certificate();
@@ -142,8 +157,13 @@ public class CertificateService {
         String certificateName = file != null ? file.getOriginalFilename() : "Certificate";
         String certificateKey = studentId + "-" + certificateId;
 
-        // Step 4: Generate canonical hash
+        // Step 4: Generate canonical hash and file hash
         String hash = HashUtil.hashCertificateData(certificateKey, extractedData);
+        temp.setCanonicalDataHash(hash);
+        
+        if (file != null && !file.isEmpty()) {
+            temp.setOriginalFileHash(HashUtil.sha256(file.getBytes()));
+        }
 
         // Step 5: Store hash on blockchain
         String txHash = blockchain.storeHash(certificateKey, hash);
@@ -164,7 +184,16 @@ public class CertificateService {
         temp.setPdfUrl(pdfUrl);
         temp.setStatus(com.verification.certificateVerification.model.CertificateStatus.REGISTERED);
         
-        // Example QR Code URL (Will be implemented later if needed)
+        if (extractedData != null) {
+            String docType = extractedData.getOrDefault("documentType", "CERTIFICATE");
+            String org = extractedData.getOrDefault("organization", "");
+            String title = extractedData.getOrDefault("certificateTitle", certificateName);
+            temp.setDocumentType(docType);
+            temp.setOrganization(org);
+            temp.setCertificateName(title);
+        }
+
+        // Example QR Code URL
         temp.setQrCodeUrl("http://localhost:3000/verify/" + studentId + "/" + certificateId);
 
         return certRepo.save(temp);
@@ -266,6 +295,15 @@ public Certificate verifyAndGetCertificate(String studentId, Long certificateId)
         throw new VerificationException(
             "Certificate Not Found",
             "The requested Certificate ID " + certificateId + " does not exist in our database.",
+            null
+        );
+    }
+
+    if (com.verification.certificateVerification.model.CertificateStatus.REVOKED.equals(cert.getStatus())) {
+        log.warn("Verification Failed - Certificate ID: {} is REVOKED", certificateId);
+        throw new VerificationException(
+            "NOT_REGISTERED",
+            "This document is readable, but no authorized registration record was found (Revoked).",
             null
         );
     }
@@ -394,5 +432,253 @@ public Certificate verifyAndGetCertificate(String studentId, Long certificateId)
     return cert;
 }
 
+public Map<String, Object> verifyDocument(MultipartFile file) throws Exception {
+    log.info("Starting file-based document verification");
+    Map<String, Object> response = new HashMap<>();
 
+    if (file == null || file.isEmpty()) {
+        throw new VerificationException("INVALID_DOCUMENT", "Uploaded document is empty or invalid.", null);
+    }
+
+    Map<String, String> uploadedData;
+    try {
+        uploadedData = ocrExtractionService.extractDynamicFields(file);
+    } catch (IllegalArgumentException e) {
+        throw new VerificationException("INVALID_DOCUMENT", "Unsupported file format.", null);
+    } catch (Exception e) {
+        throw new VerificationException("UNABLE_TO_VERIFY", "Important information could not be extracted from this document. Please upload a clearer document.", null);
+    }
+
+    if (uploadedData == null || uploadedData.isEmpty()) {
+        throw new VerificationException("UNABLE_TO_VERIFY", "Important information could not be extracted from this document.", null);
+    }
+    
+    log.info("Uploaded document extracted fields: {}", uploadedData.keySet());
+
+    List<Certificate> allCerts = certRepo.findAll();
+    
+    // Filter out revoked certs from consideration to prevent them from showing as Authentic or Tampered
+    allCerts.removeIf(c -> com.verification.certificateVerification.model.CertificateStatus.REVOKED.equals(c.getStatus()));
+
+    // STEP 2 & 3: Check EXACT file hash first!
+    String uploadedFileHash = HashUtil.sha256(file.getBytes());
+    for (Certificate c : allCerts) {
+        if (c.getOriginalFileHash() != null && c.getOriginalFileHash().equalsIgnoreCase(uploadedFileHash)) {
+            // EXACT MATCH! The strongest possible AUTHENTIC.
+            response.put("verified", true);
+            response.put("registered", true);
+            response.put("tampered", false);
+            response.put("verificationStatus", "AUTHENTIC");
+            response.put("message", "Document verified successfully. The exact original file was uploaded.");
+            response.put("documentType", c.getDocumentType());
+            response.put("organization", c.getOrganization());
+            response.put("certificateId", c.getId());
+            response.put("certificateKey", c.getCertificateKey());
+            response.put("studentName", c.getStudent().getName());
+            response.put("studentId", c.getStudent().getStudentId());
+            response.put("registeredData", c.getExtractedData());
+            response.put("uploadedData", uploadedData);
+            response.put("extractedData", c.getExtractedData());
+            
+            // blockchain check
+            String bh = blockchain.getHash(c.getCertificateKey());
+            Map<String, Object> bv = new HashMap<>();
+            bv.put("verified", true);
+            bv.put("transactionHash", c.getBlockchainTx());
+            bv.put("blockchainHash", bh);
+            response.put("blockchainVerification", bv);
+            return response;
+        }
+    }
+
+    Certificate bestMatch = findMatchingCertificate(uploadedData, allCerts);
+
+    if (bestMatch == null) {
+        response.put("verified", false);
+        response.put("registered", false);
+        response.put("tampered", false);
+        response.put("verificationStatus", "NOT_REGISTERED");
+        response.put("message", "No authorized registration record was found for this document. Authenticity cannot be confirmed.");
+        response.put("uploadedData", uploadedData); // Show unverified extracted info
+        return response;
+    }
+
+    // A matching record exists. Now calculate hash of uploaded data!
+    String certKey = bestMatch.getCertificateKey();
+    String calculatedHash = HashUtil.hashCertificateData(certKey, uploadedData);
+    String registeredHash = bestMatch.getHash();
+
+    Map<String, Object> hashVerification = new HashMap<>();
+    hashVerification.put("expectedHash", registeredHash);
+    hashVerification.put("calculatedHash", calculatedHash);
+    hashVerification.put("matches", calculatedHash.equalsIgnoreCase(registeredHash));
+
+    if (!calculatedHash.equalsIgnoreCase(registeredHash)) {
+        // TAMPERED
+        response.put("verified", false);
+        response.put("registered", true);
+        response.put("tampered", true);
+        response.put("verificationStatus", "TAMPERED");
+        response.put("message", "This document appears to have been modified after registration. The uploaded document does not match the registered blockchain record.");
+        response.put("documentType", bestMatch.getDocumentType());
+        response.put("registeredData", bestMatch.getExtractedData());
+        response.put("uploadedData", uploadedData);
+        response.put("hashVerification", hashVerification);
+        
+        // Also check blockchain for completeness
+        String blockchainHash = blockchain.getHash(certKey);
+        Map<String, Object> blockchainVer = new HashMap<>();
+        blockchainVer.put("transactionHash", bestMatch.getBlockchainTx());
+        blockchainVer.put("blockchainHash", blockchainHash);
+        response.put("blockchainVerification", blockchainVer);
+        
+        return response;
+    }
+
+    // Hashes match. Verify blockchain
+    String blockchainHash = blockchain.getHash(certKey);
+    if (blockchainHash == null || !blockchainHash.equalsIgnoreCase(registeredHash)) {
+        response.put("verified", false);
+        response.put("registered", true);
+        response.put("tampered", true);
+        response.put("verificationStatus", "TAMPERED");
+        response.put("message", "Blockchain validation failed. The blockchain ledger does not match the document.");
+        return response;
+    }
+
+    // AUTHENTIC
+    response.put("verified", true);
+    response.put("registered", true);
+    response.put("tampered", false);
+    response.put("verificationStatus", "AUTHENTIC");
+    response.put("message", "Document verified successfully. The uploaded document matches the registered record and blockchain hash.");
+    response.put("documentType", bestMatch.getDocumentType());
+    response.put("organization", bestMatch.getOrganization());
+    response.put("certificateId", bestMatch.getId());
+    response.put("certificateKey", bestMatch.getCertificateKey());
+    response.put("studentName", bestMatch.getStudent().getName());
+    response.put("studentId", bestMatch.getStudent().getStudentId());
+    
+    // Extracted details are the registered details
+    response.put("registeredData", bestMatch.getExtractedData());
+    response.put("uploadedData", uploadedData);
+    response.put("extractedData", bestMatch.getExtractedData()); // for backwards compatibility in UI
+    
+    response.put("hashVerification", hashVerification);
+    Map<String, Object> blockchainVer = new HashMap<>();
+    blockchainVer.put("verified", true);
+    blockchainVer.put("transactionHash", bestMatch.getBlockchainTx());
+    blockchainVer.put("blockchainHash", blockchainHash);
+    response.put("blockchainVerification", blockchainVer);
+
+    return response;
+}
+
+private Certificate findMatchingCertificate(Map<String, String> uploadedData, List<Certificate> allCerts) {
+    // 1. Exact document/certificate ID if one exists.
+    String uCertId = uploadedData.get("certificateId");
+    if (uCertId == null) uCertId = uploadedData.get("credentialId");
+    String uRollNo = uploadedData.get("rollNo") != null ? uploadedData.get("rollNo") : uploadedData.get("rollNumber");
+    String uRegNo = uploadedData.get("registrationNo") != null ? uploadedData.get("registrationNo") : uploadedData.get("registrationNumber");
+    
+    if (uCertId != null && !uCertId.isEmpty() && uCertId.length() > 2) {
+        for (Certificate c : allCerts) {
+            Map<String, String> reg = c.getExtractedData();
+            if (reg != null && (uCertId.equalsIgnoreCase(reg.get("certificateId")) || uCertId.equalsIgnoreCase(reg.get("credentialId")))) {
+                return c; // Strong match
+            }
+        }
+    }
+    
+    if (uRollNo != null && !uRollNo.isEmpty() && uRollNo.length() > 2) {
+        for (Certificate c : allCerts) {
+            Map<String, String> reg = c.getExtractedData();
+            if (reg != null && (uRollNo.equalsIgnoreCase(reg.get("rollNo")) || uRollNo.equalsIgnoreCase(reg.get("rollNumber")))) {
+                return c; // Strong match
+            }
+        }
+    }
+
+    if (uRegNo != null && !uRegNo.isEmpty() && uRegNo.length() > 2) {
+        for (Certificate c : allCerts) {
+            Map<String, String> reg = c.getExtractedData();
+            if (reg != null && (uRegNo.equalsIgnoreCase(reg.get("registrationNo")) || uRegNo.equalsIgnoreCase(reg.get("registrationNumber")))) {
+                return c; // Strong match
+            }
+        }
+    }
+
+    // 2. Document type + strong identifying fields (ONLY if they are highly specific)
+    String uDocType = uploadedData.get("documentType");
+    String uName = uploadedData.get("recipientName") != null ? uploadedData.get("recipientName") : uploadedData.get("studentName");
+    if (uName == null) uName = uploadedData.get("name");
+    
+    String uOrg = uploadedData.get("organization");
+    String uCourse = uploadedData.get("courseName");
+    String uEmail = uploadedData.get("email");
+    String uPhone = uploadedData.get("phone");
+    String uDate = uploadedData.get("issueDate");
+    
+    for (Certificate c : allCerts) {
+        Map<String, String> reg = c.getExtractedData();
+        if (reg == null) continue;
+        
+        String rDocType = c.getDocumentType() != null ? c.getDocumentType() : reg.get("documentType");
+        
+        if (uDocType != null && uDocType.equalsIgnoreCase(rDocType)) {
+            // For Resumes: Must match Name AND (Email OR Phone)
+            if ("RESUME".equalsIgnoreCase(rDocType) || "CV".equalsIgnoreCase(rDocType)) {
+                String rName = reg.get("name");
+                String rEmail = reg.get("email");
+                String rPhone = reg.get("phone");
+                
+                if (uName != null && uName.equalsIgnoreCase(rName)) {
+                    if (uEmail != null && rEmail != null && uEmail.equalsIgnoreCase(rEmail)) return c;
+                    if (uPhone != null && rPhone != null && uPhone.equalsIgnoreCase(rPhone)) return c;
+                }
+            }
+            
+            // For Marksheets: Must match Name AND (Board/Exam) AND Year/Date
+            else if (rDocType.contains("MARKSHEET") || rDocType.contains("TRANSCRIPT")) {
+                String rName = reg.get("studentName") != null ? reg.get("studentName") : reg.get("recipientName");
+                if (uName != null && rName != null && uName.equalsIgnoreCase(rName)) {
+                    String rDate = reg.get("issueDate");
+                    if (uDate != null && rDate != null && uDate.equalsIgnoreCase(rDate)) {
+                        return c; // Name + Date is strong enough for a marksheet without roll number
+                    }
+                }
+            }
+            
+            // For Course/Internship: Must match Name AND Org AND (Course/Role) AND Date
+            else {
+                if (uName != null) {
+                    String rName = reg.get("recipientName") != null ? reg.get("recipientName") : reg.get("studentName");
+                    if (uName.equalsIgnoreCase(rName)) {
+                        String rOrg = reg.get("organization");
+                        String rCourse = reg.get("courseName");
+                        String rDate = reg.get("issueDate");
+                        
+                        if (uOrg != null && uOrg.equalsIgnoreCase(rOrg) && uCourse != null && uCourse.equalsIgnoreCase(rCourse) && uDate != null && uDate.equalsIgnoreCase(rDate)) {
+                            return c; // Name + Org + Course + Date is strong enough
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return null; // No reliable match found
+}
+
+    public void validateDocumentData(Map<String, String> data) throws VerificationException {
+        if (data == null || data.isEmpty()) {
+            throw new VerificationException("INVALID_DOCUMENT", "We could not extract the required certificate information. Please upload a clear original document.", null);
+        }
+    }
+
+    public void revokeCertificate(Long id) throws VerificationException {
+        Certificate cert = certRepo.findById(id).orElseThrow(() -> new VerificationException("Not Found", "Certificate not found", null));
+        cert.setStatus(com.verification.certificateVerification.model.CertificateStatus.REVOKED);
+        certRepo.save(cert);
+    }
 }

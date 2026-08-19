@@ -31,6 +31,9 @@ public class Certificate {
 
     private Instant issuedAt;
 
+    private String originalFileHash; // SHA-256 of exact uploaded file bytes
+    private String canonicalDataHash; // SHA-256 of extracted dynamic data
+
     private String pdfUrl;  
     
     private String certificateKey;   // UNIQUE
@@ -39,6 +42,10 @@ public class Certificate {
 
     @Enumerated(EnumType.STRING)
     private CertificateStatus status = CertificateStatus.REGISTERED;
+
+    private String documentType;
+
+    private String organization;
 
     @ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
     @CollectionTable(name = "certificate_extracted_data", joinColumns = @JoinColumn(name = "certificate_id"))
@@ -91,4 +98,16 @@ public class Certificate {
 
     public Institution getInstitution() { return institution; }
     public void setInstitution(Institution institution) { this.institution = institution; }
+
+    public String getDocumentType() { return documentType; }
+    public void setDocumentType(String documentType) { this.documentType = documentType; }
+
+    public String getOrganization() { return organization; }
+    public void setOrganization(String organization) { this.organization = organization; }
+
+    public String getOriginalFileHash() { return originalFileHash; }
+    public void setOriginalFileHash(String originalFileHash) { this.originalFileHash = originalFileHash; }
+
+    public String getCanonicalDataHash() { return canonicalDataHash; }
+    public void setCanonicalDataHash(String canonicalDataHash) { this.canonicalDataHash = canonicalDataHash; }
 }

@@ -17,8 +17,15 @@ public class FileStorageService {
 
         Files.createDirectories(Paths.get(UPLOAD_DIR));
 
-        String fileName =
-                studentId + "_" + System.currentTimeMillis() + ".pdf";
+        String originalFilename = file.getOriginalFilename();
+        String extension = "";
+        if (originalFilename != null && originalFilename.contains(".")) {
+            extension = originalFilename.substring(originalFilename.lastIndexOf("."));
+        } else {
+            extension = ".pdf"; // default fallback
+        }
+
+        String fileName = studentId + "_" + System.currentTimeMillis() + extension;
 
         Path filePath = Paths.get(UPLOAD_DIR).resolve(fileName);
 

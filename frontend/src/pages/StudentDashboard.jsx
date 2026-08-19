@@ -15,7 +15,13 @@ export default function StudentDashboard() {
     const loadCertificates = async () => {
       try {
         const res = await fetchStudentCertificates(studentId);
-        setCertificates(Array.isArray(res.data) ? res.data : []);
+        if (Array.isArray(res.data)) {
+          setCertificates(res.data);
+        } else if (res.data && Array.isArray(res.data.certificates)) {
+          setCertificates(res.data.certificates);
+        } else {
+          setCertificates([]);
+        }
       } catch (err) {
         console.error("Fetch error:", err);
         setCertificates([]);

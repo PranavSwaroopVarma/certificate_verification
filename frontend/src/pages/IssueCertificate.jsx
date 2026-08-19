@@ -8,36 +8,39 @@ export default function IssueCertificate() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState(null);
+  const [errorState, setErrorState] = useState(null);
 
   const handleExtract = async () => {
     if (!file) { alert("Please select a PDF or Image file."); return; }
     setLoading(true);
+    setErrorState(null);
     try {
       const res = await extractCertificate(file);
-      if (res.data.success) {
+      if (res.data && res.data.success) {
         setExtractedData(res.data.data);
         setStep(2);
       } else {
-        alert(res.data.error || "Failed to extract data");
+        setErrorState(res.data?.error || "Failed to extract data");
       }
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to extract certificate data");
+      setErrorState(err.response?.data?.error || err.message || "Failed to extract certificate data. The document may be invalid.");
     } finally { setLoading(false); }
   };
 
   const handleRegister = async () => {
     if (!studentId) { alert("Please enter a Student/Recipient ID."); return; }
     setLoading(true);
+    setErrorState(null);
     try {
       const res = await registerCertificate(studentId, extractedData, file);
-      if (res.data.success) {
+      if (res.data && res.data.success) {
         setResponse(res.data);
         setStep(3);
       } else {
-        alert(res.data.error || "Failed to register certificate");
+        setErrorState(res.data?.error || "Failed to register certificate");
       }
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to register certificate");
+      setErrorState(err.response?.data?.error || err.message || "Failed to register certificate. Validation failed.");
     } finally { setLoading(false); }
   };
 
@@ -80,7 +83,20 @@ export default function IssueCertificate() {
           {step === 3 && "Certificate successfully registered."}
         </p>
 
-        {step === 1 && (
+        {errorState && (
+          <div style={{ backgroundColor: "#fff1f2", border: "1px solid #ffe4e6", padding: "24px", borderRadius: "16px", textAlign: "center", marginBottom: "20px" }}>
+            <div style={{ fontSize: "32px", marginBottom: "10px" }}>🚫</div>
+            <h3 style={{ color: "#9f1239", margin: "0", fontSize: "1.1rem", fontWeight: "800" }}>Invalid Document</h3>
+            <p style={{ color: "#be123c", fontSize: "0.9rem", marginTop: "8px", lineHeight: "1.5" }}>
+              {errorState}
+            </p>
+            <button className="ic-btn" onClick={() => { setErrorState(null); setFile(null); setStep(1); }} style={{ marginTop: "16px", background: "#9f1239" }}>
+              Upload Another Document
+            </button>
+          </div>
+        )}
+
+        {step === 1 && !errorState && (
           <>
             <div style={{ border: "2px dashed #cbd5e0", borderRadius: "10px", padding: "20px", textAlign: "center", background: "#f8fafc", marginBottom: "16px" }}>
               <input type="file" accept="application/pdf, image/jpeg, image/png" onChange={(e) => setFile(e.target.files[0])} style={{ maxWidth: "100%" }} />
@@ -103,18 +119,37 @@ export default function IssueCertificate() {
             />
             
             <div style={{ marginBottom: "20px", padding: "16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px" }}>
-              <h3 style={{ fontSize: "0.95rem", marginTop: 0, marginBottom: "16px", color: "#334155" }}>Extracted Information</h3>
-              {Object.entries(extractedData || {}).map(([key, val]) => (
-                <div className="field-row" key={key}>
-                  <div className="field-key">{key}</div>
-                  <input className="field-val" value={val} onChange={(e) => handleFieldChange(key, e.target.value)} />
-                  <button onClick={() => {
-                    const newData = { ...extractedData };
-                    delete newData[key];
-                    setExtractedData(newData);
-                  }} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "1.2rem" }}>×</button>
-                </div>
-              ))}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                <h3 style={{ fontSize: "0.95rem", margin: 0, color: "#334155" }}>Extracted Information</h3>
+                {extractedData && extractedData.documentType && (
+                  <span style={{ background: "#e0e7ff", color: "#4338ca", padding: "4px 10px", borderRadius: "20px", fontSize: "0.75rem", fontWeight: "700", textTransform: "uppercase" }}>
+                    Type: {extractedData.documentType.replace(/_/g, " ")}
+                  </span>
+                )}
+              </div>
+              {Object.entries(extractedData || {}).map(([key, val]) => {
+                const isComplex = key.toLowerCase().endsWith('json') || (typeof val === 'string' && val.length > 50);
+                return (
+                  <div className="field-row" key={key} style={isComplex ? { alignItems: 'flex-start' } : {}}>
+                    <div className="field-key" style={isComplex ? { marginTop: '8px' } : {}}>{key}</div>
+                    {isComplex ? (
+                      <textarea
+                        className="field-val"
+                        value={val}
+                        onChange={(e) => handleFieldChange(key, e.target.value)}
+                        style={{ minHeight: '100px', resize: 'vertical', fontFamily: 'monospace', fontSize: '0.85rem' }}
+                      />
+                    ) : (
+                      <input className="field-val" value={val} onChange={(e) => handleFieldChange(key, e.target.value)} />
+                    )}
+                    <button onClick={() => {
+                      const newData = { ...extractedData };
+                      delete newData[key];
+                      setExtractedData(newData);
+                    }} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "1.2rem", marginTop: isComplex ? '4px' : '0' }}>×</button>
+                  </div>
+                );
+              })}
               <button onClick={handleAddField} style={{ background: "none", border: "none", color: "#4f46e5", cursor: "pointer", fontSize: "0.85rem", fontWeight: "600", marginTop: "10px", padding: 0 }}>+ Add Custom Field</button>
             </div>
 

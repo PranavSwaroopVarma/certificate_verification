@@ -73,6 +73,13 @@ public ResponseEntity<?> issueCertificate(
                 "success", true,
                 "data", extractedData
             ));
+        } catch (VerificationException e) {
+            log.warn("Validation failed during extraction: {} - {}", e.getErrorCode(), e.getMessage());
+            return ResponseEntity.status(400).body(Map.of(
+                "success", false,
+                "error", e.getMessage(),
+                "errorCode", e.getErrorCode()
+            ));
         } catch (Exception e) {
             log.error("Failed to extract data", e);
             return ResponseEntity.status(500).body(Map.of(
@@ -105,6 +112,13 @@ public ResponseEntity<?> issueCertificate(
                     "pdfUrl", cert.getPdfUrl(),
                     "qrCodeUrl", cert.getQrCodeUrl(),
                     "issuedAt", cert.getIssuedAt()
+            ));
+        } catch (VerificationException e) {
+            log.warn("Validation failed during registration: {} - {}", e.getErrorCode(), e.getMessage());
+            return ResponseEntity.status(400).body(Map.of(
+                "success", false,
+                "error", e.getMessage(),
+                "errorCode", e.getErrorCode()
             ));
         } catch (Exception e) {
             log.error("Failed to register certificate", e);
@@ -193,6 +207,17 @@ public ResponseEntity<?> getCertificatesByStudent(@PathVariable String studentId
     );
 }
 
+@PostMapping("/{id}/revoke")
+public ResponseEntity<?> revokeCertificate(@PathVariable Long id) {
+    try {
+        certificateService.revokeCertificate(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Certificate revoked successfully."));
+    } catch (Exception e) {
+        log.error("Failed to revoke certificate {}", id, e);
+        return ResponseEntity.status(500).body(Map.of("success", false, "error", e.getMessage()));
+    }
+}
+
 @PostMapping("/verify")
 public ResponseEntity<?> verifyCertificate(@RequestBody Map<String, Object> request) {
     try {
@@ -205,6 +230,20 @@ public ResponseEntity<?> verifyCertificate(@RequestBody Map<String, Object> requ
 
         Map<String, Object> response = new HashMap<>();
         response.put("verified", true);
+        response.put("verificationStatus", "AUTHENTIC");
+
+        String docType = cert.getDocumentType();
+        if (docType == null && cert.getExtractedData() != null) {
+            docType = cert.getExtractedData().getOrDefault("documentType", "CERTIFICATE");
+        }
+        response.put("documentType", docType != null ? docType : "CERTIFICATE");
+
+        String org = cert.getOrganization();
+        if (org == null && cert.getExtractedData() != null) {
+            org = cert.getExtractedData().getOrDefault("organization", "");
+        }
+        response.put("organization", org);
+
         response.put("studentName", cert.getStudent().getName());
         response.put("studentId", cert.getStudent().getStudentId());
         response.put("courseName", cert.getStudent().getCourseName());
@@ -227,29 +266,50 @@ public ResponseEntity<?> verifyCertificate(@RequestBody Map<String, Object> requ
 
         Map<String, Object> response = new HashMap<>();
         response.put("verified", false);
-        response.put("error", e.getErrorCode());
+        
+        String errorCode = e.getErrorCode();
+        String status = errorCode;
+        if ("Hash Mismatch".equalsIgnoreCase(errorCode) || "Blockchain Verification Failed".equalsIgnoreCase(errorCode)) {
+            status = "TAMPER_DETECTED";
+        } else if ("Certificate Not Found".equalsIgnoreCase(errorCode)) {
+            status = "NOT_REGISTERED";
+        }
+        response.put("verificationStatus", status);
+        response.put("error", errorCode);
         response.put("message", e.getMessage());
 
-        Certificate cert = e.getCertificate();
-        if (cert != null) {
-            response.put("studentName", cert.getStudent().getName());
-            response.put("studentId", cert.getStudent().getStudentId());
-            response.put("courseName", cert.getStudent().getCourseName());
-            response.put("degreeType", cert.getStudent().getDegreeType());
-            response.put("academicYear", cert.getStudent().getAcademicYear());
-            
-            response.put("certificateId", cert.getId());
-            response.put("certificateKey", cert.getCertificateKey());
-            response.put("issuedAt", cert.getIssuedAt());
-            response.put("certificateHash", cert.getHash());
-            response.put("transactionHash", cert.getBlockchainTx());
-            response.put("pdfUrl", cert.getPdfUrl());
-        }
+        // Do NOT expose original authenticated extractedData or student details for tampered/fake requests
         return ResponseEntity.ok(response);
     } catch (Exception e) {
         log.error("Unexpected verification error", e);
         return ResponseEntity.status(500).body(Map.of(
             "verified", false,
+            "verificationStatus", "UNABLE_TO_VERIFY",
+            "error", "Internal Server Error",
+            "message", e.getMessage()
+        ));
+    }
+}
+
+@PostMapping(value = "/verify-document", consumes = "multipart/form-data")
+public ResponseEntity<?> verifyDocumentByUpload(@RequestParam("file") MultipartFile file) {
+    try {
+        Map<String, Object> response = certificateService.verifyDocument(file);
+        return ResponseEntity.ok(response);
+    } catch (VerificationException e) {
+        log.warn("Document verification failed: {} - {}", e.getErrorCode(), e.getMessage());
+        Map<String, Object> response = new HashMap<>();
+        response.put("verified", false);
+        response.put("registered", false);
+        response.put("tampered", false);
+        response.put("verificationStatus", e.getErrorCode());
+        response.put("message", e.getMessage());
+        return ResponseEntity.ok(response);
+    } catch (Exception e) {
+        log.error("Unexpected document verification error", e);
+        return ResponseEntity.status(500).body(Map.of(
+            "verified", false,
+            "verificationStatus", "UNABLE_TO_VERIFY",
             "error", "Internal Server Error",
             "message", e.getMessage()
         ));

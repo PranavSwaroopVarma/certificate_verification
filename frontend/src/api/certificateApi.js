@@ -42,6 +42,14 @@ export const verifyCertificate = (studentId, certificateId) => {
   });
 };
 
+export const verifyDocumentUpload = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return api.post("/certificates/verify-document", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};
+
 /* ============================
    STUDENT – FETCH CERTIFICATES
 ============================ */

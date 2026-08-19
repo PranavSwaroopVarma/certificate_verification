@@ -1,20 +1,23 @@
 {
-  "name": "certificate-contract",
-  "version": "1.0.0",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
-  "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "^2.0.2",
-    "ethers": "^5.8.0",
-    "hardhat": "^2.29.0",
-    "hardhat-ethers": "^1.0.1",
-    "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
-  }
+    "name":  "certificate-contract",
+    "version":  "1.0.0",
+    "main":  "index.js",
+    "scripts":  {
+                    "test":  "echo \"Error: no test specified\" \u0026\u0026 exit 1"
+                },
+    "keywords":  [
+
+                 ],
+    "author":  "",
+    "license":  "ISC",
+    "description":  "",
+    "devDependencies":  {
+                            "@nomicfoundation/hardhat-toolbox":  "^2.0.2",
+                            "ethers":  "^5.8.0",
+                            "hardhat":  "^2.29.0",
+                            "hardhat-ethers":  "^1.0.1",
+                            "ts-node":  "^10.9.2",
+                            "typescript":  "^6.0.3"
+                        },
+    "type":  "commonjs"
 }

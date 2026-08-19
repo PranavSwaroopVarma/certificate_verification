@@ -17,6 +17,18 @@ public class HashUtil {
             throw new RuntimeException(e);
         }
     }
+
+    public static String sha256(byte[] input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] encoded = digest.digest(input);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : encoded) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
     public static String hashCertificateData(String certificateKey, java.util.Map<String, String> data) {
         StringBuilder dataToHash = new StringBuilder(certificateKey);
         if (data != null) {

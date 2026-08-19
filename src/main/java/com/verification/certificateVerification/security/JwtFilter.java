@@ -61,6 +61,7 @@ public class JwtFilter extends OncePerRequestFilter {
                     var authorities = (user.getRoles() == null)
                             ? Collections.<SimpleGrantedAuthority>emptyList()
                             : user.getRoles().stream()
+                                .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
                                 .map(SimpleGrantedAuthority::new)
                                 .collect(Collectors.toList());
 
