@@ -44,30 +44,34 @@ public class JwtFilter extends OncePerRequestFilter {
         }
 
         String authHeader = request.getHeader("Authorization");
-
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
 
             String token = authHeader.substring(7);
+            boolean valid = jwtUtil.validateToken(token);
 
-            if (jwtUtil.validateToken(token)) {
+            if (valid) {
 
                 String username = jwtUtil.extractUsername(token);
 
-                User user = userRepository.findByUsername(username).orElse(null);
+                User user = userRepository.findByUsername(username)
+                        .orElseGet(() -> userRepository.findByEmail(username).orElse(null));
 
-                if (user != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-
-                    // Fix: prevent NullPointerException if roles are null
-                    var authorities = (user.getRoles() == null)
-                            ? Collections.<SimpleGrantedAuthority>emptyList()
-                            : user.getRoles().stream()
-                                .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
-                                .map(SimpleGrantedAuthority::new)
-                                .collect(Collectors.toList());
+                if (user != null) {
+                    java.util.List<org.springframework.security.core.GrantedAuthority> authorities = new java.util.ArrayList<>();
+                    if (user.getRoles() != null) {
+                        for (String r : user.getRoles()) {
+                            authorities.add(new SimpleGrantedAuthority(r));
+                            if (r.startsWith("ROLE_")) {
+                                authorities.add(new SimpleGrantedAuthority(r.substring(5)));
+                            } else {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_" + r));
+                            }
+                        }
+                    }
 
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
-                                    username,
+                                    user.getUsername(),
                                     null,
                                     authorities
                             );

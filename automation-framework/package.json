@@ -1,0 +1,24 @@
+{
+  "name": "enterprise-automation-framework",
+  "version": "2.0.0",
+  "description": "Production-ready Appium 2.x React Native & Selenium React JS 300-Test Automation Framework with Excel Reporting",
+  "main": "index.js",
+  "scripts": {
+    "test:appium": "mocha --timeout 300000 --reporter mochawesome --reporter-options reportDir=reports/mochawesome-report,reportFilename=index test/appium/appiumReactNative300.spec.js",
+    "test:selenium": "mocha --timeout 300000 --reporter mochawesome --reporter-options reportDir=reports/mochawesome-report,reportFilename=index test/selenium/seleniumReactJs300.spec.js",
+    "test:load": "mocha --timeout 300000 --reporter mochawesome --reporter-options reportDir=reports/mochawesome-report,reportFilename=index test/load/loadTest300.spec.js",
+    "test:vulnerability": "mocha --timeout 300000 --reporter mochawesome --reporter-options reportDir=reports/mochawesome-report,reportFilename=index test/vulnerability/vulnerabilityTest300.spec.js",
+    "test:all": "npm run test:appium && npm run test:selenium && npm run test:load && npm run test:vulnerability"
+  },
+  "dependencies": {
+    "appium": "^2.11.0",
+    "chai": "^4.3.10",
+    "chromedriver": "^131.0.0",
+    "exceljs": "^4.4.0",
+    "mocha": "^10.7.3",
+    "mochawesome": "^7.1.3",
+    "selenium-webdriver": "^4.27.0",
+    "webdriverio": "^8.40.0",
+    "winston": "^3.14.2"
+  }
+}

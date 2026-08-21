@@ -73,9 +73,11 @@ export default function StudentDashboard() {
                 Student ID: <span style={{ color: "#10b981", fontWeight: "700" }}>{studentId}</span>
               </p>
             </div>
-            <div className="sd-cred-count">
-              <div style={{ fontSize: "2.2rem", fontWeight: "800", lineHeight: 1 }}>{certificates.length}</div>
-              <div style={{ fontSize: "0.68rem", color: "#94a3b8", textTransform: "uppercase", marginTop: "4px", fontWeight: "700" }}>Credentials</div>
+            <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+              <div className="sd-cred-count">
+                <div style={{ fontSize: "2.2rem", fontWeight: "800", lineHeight: 1 }}>{certificates.length}</div>
+                <div style={{ fontSize: "0.68rem", color: "#94a3b8", textTransform: "uppercase", marginTop: "4px", fontWeight: "700" }}>Credentials</div>
+              </div>
             </div>
           </div>
         </header>

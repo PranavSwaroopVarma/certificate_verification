@@ -53,10 +53,10 @@ export default function AdminDashboard() {
   };
 
   const handleRevoke = async (certId) => {
-    if (!window.confirm("Are you sure you want to revoke this document? This action is permanent.")) return;
+    if (!window.confirm("Are you sure you want to permanently delete this certificate?\n\nThis action cannot be undone.")) return;
     try {
       await api.post(`/certificates/${certId}/revoke`);
-      alert("Certificate revoked successfully.");
+      alert("Certificate permanently deleted successfully.");
       if (selectedStudentForCerts) {
         loadStudentCertificates(selectedStudentForCerts.studentId);
       }
@@ -262,9 +262,11 @@ export default function AdminDashboard() {
                     {studentCerts.map((c) => (
                       <tr key={c.certificateId}>
                         <td className="adm-td">{c.certificateId}</td>
-                        <td className="adm-td">{c.certificateName || "Document"}</td>
                         <td className="adm-td">
-                          <button className="adm-action-btn adm-action-btn-danger" onClick={() => handleRevoke(c.certificateId)}>Revoke</button>
+                          {c.certificateName || "Document"}
+                        </td>
+                        <td className="adm-td">
+                          <button className="adm-action-btn adm-action-btn-danger" onClick={() => handleRevoke(c.certificateId)}>Permanently Delete</button>
                           <a href={c.pdfUrl} target="_blank" rel="noopener noreferrer" style={{fontSize: "0.82rem", marginLeft:"10px", color:"#3498db", fontWeight:"bold", textDecoration:"none"}}>View</a>
                         </td>
                       </tr>

@@ -107,6 +107,10 @@ public class BlockchainService {
         return decoded.get(0).getValue().toString();
     }
 
+    public String getContractAddress() {
+        return contractAddress;
+    }
+
     // Utility
     private static String bytesToHex(byte[] bytes) {
         StringBuilder result = new StringBuilder();

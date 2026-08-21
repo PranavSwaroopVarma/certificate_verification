@@ -159,53 +159,85 @@ public ResponseEntity<?> issueCertificate(
      * FETCH CERTIFICATE DETAILS BY ID
      */
     @GetMapping("/{id}")
-public ResponseEntity<?> getCertificateById(@PathVariable Long id) {
+    public ResponseEntity<?> getCertificateById(@PathVariable Long id) {
 
-    return certificateService.getCertificateById(id)
-            .map(cert -> ResponseEntity.ok(Map.of(
-                    "certificateId", cert.getId(),
-                    "certificateKey", cert.getCertificateKey(),
-                    "pdfUrl", cert.getPdfUrl(),
-                    "blockchainHash", cert.getHash(),
-                    "transactionHash", cert.getBlockchainTx(),
-                    "issuedAt", cert.getIssuedAt(),
-                    "studentId", cert.getStudent().getStudentId(),
-                    "studentName", cert.getStudent().getName()
-            )))
-            .orElse(ResponseEntity.status(404).body(Map.of("error", "Certificate not found")));
-}
+        return certificateService.getCertificateById(id)
+                .map(cert -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("certificateId", cert.getId());
+                    map.put("certificateName", cert.getCertificateName());
+                    map.put("certificateKey", cert.getCertificateKey());
+                    map.put("pdfUrl", cert.getPdfUrl());
+                    map.put("blockchainHash", cert.getHash());
+                    map.put("transactionHash", cert.getBlockchainTx());
+                    map.put("issuedAt", cert.getIssuedAt());
+                    map.put("studentId", cert.getStudent().getStudentId());
+                    map.put("studentName", cert.getStudent().getName());
+                    map.put("status", cert.getStatus() != null ? cert.getStatus().name() : "REGISTERED");
 
-@GetMapping("/student/{studentId}")
-public ResponseEntity<?> getCertificatesByStudent(@PathVariable String studentId) {
+                    String docType = cert.getDocumentType();
+                    if (docType == null && cert.getExtractedData() != null) {
+                        docType = cert.getExtractedData().getOrDefault("documentType", "CERTIFICATE");
+                    }
+                    map.put("documentType", docType != null ? docType : "CERTIFICATE");
 
-    var certificates = certificateService.getCertificatesByStudentId(studentId);
+                    String org = cert.getOrganization();
+                    if (org == null && cert.getExtractedData() != null) {
+                        org = cert.getExtractedData().getOrDefault("organization", "");
+                    }
+                    map.put("organization", org);
+                    map.put("extractedData", cert.getExtractedData() != null ? cert.getExtractedData() : Map.of());
 
-    if (certificates.isEmpty()) {
-        return ResponseEntity.ok(Map.of(
-                "studentId", studentId,
-                "certificates", List.of(),
-                "message", "No certificates found for this student."
-        ));
+                    return ResponseEntity.ok(map);
+                })
+                .orElse(ResponseEntity.status(404).body(Map.of("error", "Certificate not found")));
     }
 
-    return ResponseEntity.ok(
-        certificates.stream().map(cert -> {
-            Map<String, Object> map = new HashMap<>();
+    @GetMapping("/student/{studentId}")
+    public ResponseEntity<?> getCertificatesByStudent(@PathVariable String studentId) {
 
-            map.put("certificateId", cert.getId());
-            map.put("certificateName", cert.getCertificateName()); // may be null ✅
-            map.put("certificateKey", cert.getCertificateKey());
-            map.put("pdfUrl", cert.getPdfUrl());
-            map.put("blockchainHash", cert.getHash());
-            map.put("transactionHash", cert.getBlockchainTx());
-            map.put("issuedAt", cert.getIssuedAt());
-            map.put("studentId", cert.getStudent().getStudentId());
-            map.put("studentName", cert.getStudent().getName());
+        var certificates = certificateService.getCertificatesByStudentId(studentId);
 
-            return map;
-        }).toList()
-    );
-}
+        if (certificates.isEmpty()) {
+            return ResponseEntity.ok(Map.of(
+                    "studentId", studentId,
+                    "certificates", List.of(),
+                    "message", "No certificates found for this student."
+            ));
+        }
+
+        return ResponseEntity.ok(
+            certificates.stream().map(cert -> {
+                Map<String, Object> map = new HashMap<>();
+
+                map.put("certificateId", cert.getId());
+                map.put("certificateName", cert.getCertificateName()); // may be null ✅
+                map.put("certificateKey", cert.getCertificateKey());
+                map.put("pdfUrl", cert.getPdfUrl());
+                map.put("blockchainHash", cert.getHash());
+                map.put("transactionHash", cert.getBlockchainTx());
+                map.put("issuedAt", cert.getIssuedAt());
+                map.put("studentId", cert.getStudent().getStudentId());
+                map.put("studentName", cert.getStudent().getName());
+                map.put("status", cert.getStatus() != null ? cert.getStatus().name() : "REGISTERED");
+
+                String docType = cert.getDocumentType();
+                if (docType == null && cert.getExtractedData() != null) {
+                    docType = cert.getExtractedData().getOrDefault("documentType", "CERTIFICATE");
+                }
+                map.put("documentType", docType != null ? docType : "CERTIFICATE");
+
+                String org = cert.getOrganization();
+                if (org == null && cert.getExtractedData() != null) {
+                    org = cert.getExtractedData().getOrDefault("organization", "");
+                }
+                map.put("organization", org);
+                map.put("extractedData", cert.getExtractedData() != null ? cert.getExtractedData() : Map.of());
+
+                return map;
+            }).toList()
+        );
+    }
 
 @PostMapping("/{id}/revoke")
 public ResponseEntity<?> revokeCertificate(@PathVariable Long id) {
@@ -273,6 +305,8 @@ public ResponseEntity<?> verifyCertificate(@RequestBody Map<String, Object> requ
             status = "TAMPER_DETECTED";
         } else if ("Certificate Not Found".equalsIgnoreCase(errorCode)) {
             status = "NOT_REGISTERED";
+        } else if ("BLOCKCHAIN_RECORD_MISSING".equalsIgnoreCase(errorCode)) {
+            status = "BLOCKCHAIN_RECORD_MISSING";
         }
         response.put("verificationStatus", status);
         response.put("error", errorCode);

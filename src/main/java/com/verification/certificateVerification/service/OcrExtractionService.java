@@ -60,22 +60,31 @@ public class OcrExtractionService {
             PDFTextStripper pdfStripper = new PDFTextStripper();
             String text = pdfStripper.getText(document);
 
-            // If the PDF is a scanned image, the extracted text will be very short or empty
-            if (text == null || text.trim().length() < 20) {
-                log.info("PDF text extraction resulted in too little text. Falling back to OCR...");
+            StringBuilder fullText = new StringBuilder();
+            if (text != null && !text.trim().isEmpty()) {
+                fullText.append(text).append("\n");
+            }
+
+            // If the PDF is scanned or extracted text is very short (< 100 chars), run OCR fallback
+            if (text == null || text.trim().length() < 100) {
+                log.info("PDF text extraction resulted in short text (length={}). Performing OCR fallback...", text != null ? text.trim().length() : 0);
                 org.apache.pdfbox.rendering.PDFRenderer pdfRenderer = new org.apache.pdfbox.rendering.PDFRenderer(document);
                 if (document.getNumberOfPages() > 0) {
-                    java.awt.image.BufferedImage bim = pdfRenderer.renderImageWithDPI(0, 300, org.apache.pdfbox.rendering.ImageType.RGB);
-                    ITesseract tesseract = getTesseractInstance();
                     try {
-                        return tesseract.doOCR(bim);
-                    } catch (TesseractException e) {
-                        log.error("OCR Extraction on PDF failed", e);
-                        throw new RuntimeException("Certificate information could not be extracted completely from PDF. OCR Failed.");
+                        ITesseract tesseract = getTesseractInstance();
+                        for (int page = 0; page < Math.min(document.getNumberOfPages(), 3); page++) {
+                            java.awt.image.BufferedImage bim = pdfRenderer.renderImageWithDPI(page, 300, org.apache.pdfbox.rendering.ImageType.RGB);
+                            String ocrText = tesseract.doOCR(bim);
+                            if (ocrText != null && !ocrText.trim().isEmpty()) {
+                                fullText.append(ocrText).append("\n");
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("OCR fallback on PDF encountered issue, using stripped text", e);
                     }
                 }
             }
-            return text;
+            return fullText.toString();
         } finally {
             Files.deleteIfExists(tempFile.toPath());
         }
@@ -125,7 +134,7 @@ public class OcrExtractionService {
 
     private File createTempFile(MultipartFile file) throws IOException {
         File tempFile = File.createTempFile("cert-", "-" + file.getOriginalFilename());
-        file.transferTo(tempFile);
+        java.nio.file.Files.copy(file.getInputStream(), tempFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return tempFile;
     }
 
@@ -203,6 +212,50 @@ public class OcrExtractionService {
     }
 
     private String detectDocumentType(String lowerRaw, String[] lines) {
+        if (lowerRaw == null || lowerRaw.trim().length() < 10) {
+            return "INVALID_NON_DOCUMENT";
+        }
+
+        // 1. Explicitly reject screenshots and mobile UI captures
+        boolean isScreenshotOrAppUi = lowerRaw.contains("screenshot") || lowerRaw.contains("screen shot") ||
+                                       lowerRaw.contains("battery") || lowerRaw.contains("wifi") ||
+                                       lowerRaw.contains("whatsapp") || lowerRaw.contains("instagram") ||
+                                       lowerRaw.contains("facebook") || lowerRaw.contains("recent app") ||
+                                       lowerRaw.contains("notification");
+
+        if (isScreenshotOrAppUi) {
+            return "INVALID_NON_DOCUMENT";
+        }
+
+        // 2. Check if the document contains ANY valid educational / certificate keyword
+        boolean hasEducationalKeyword = lowerRaw.contains("certificate") || lowerRaw.contains("certified") ||
+                                        lowerRaw.contains("certification") || lowerRaw.contains("mark sheet") ||
+                                        lowerRaw.contains("marksheet") || lowerRaw.contains("statement of marks") ||
+                                        lowerRaw.contains("degree") || lowerRaw.contains("diploma") ||
+                                        lowerRaw.contains("resume") || lowerRaw.contains("curriculum vitae") ||
+                                        lowerRaw.contains("c.v.") || lowerRaw.contains("internship") ||
+                                        lowerRaw.contains("intern") || lowerRaw.contains("training") ||
+                                        lowerRaw.contains("completion") || lowerRaw.contains("university") ||
+                                        lowerRaw.contains("institute") || lowerRaw.contains("college") ||
+                                        lowerRaw.contains("school") || lowerRaw.contains("board") ||
+                                        lowerRaw.contains("education") || lowerRaw.contains("academic") ||
+                                        lowerRaw.contains("provisional") || lowerRaw.contains("bonafide") ||
+                                        lowerRaw.contains("transcript") || lowerRaw.contains("awarded") ||
+                                        lowerRaw.contains("certifies") || lowerRaw.contains("this is to certify") ||
+                                        lowerRaw.contains("nptel") || lowerRaw.contains("coursera") ||
+                                        lowerRaw.contains("udemy") || lowerRaw.contains("edx") ||
+                                        lowerRaw.contains("oracle") || lowerRaw.contains("microsoft") ||
+                                        lowerRaw.contains("aws") || lowerRaw.contains("google") ||
+                                        lowerRaw.contains("ibm") || lowerRaw.contains("cisco") ||
+                                        lowerRaw.contains("dbms") || lowerRaw.contains("database") ||
+                                        lowerRaw.contains("course") || lowerRaw.contains("grade") ||
+                                        lowerRaw.contains("score") || lowerRaw.contains("roll no");
+
+        if (!hasEducationalKeyword) {
+            return "INVALID_NON_DOCUMENT";
+        }
+
+        // 3. Document Type Categorization
         if (lowerRaw.contains("mark sheet") || lowerRaw.contains("marksheet") || lowerRaw.contains("statement of marks") || lowerRaw.contains("grade card")) {
             if (lowerRaw.contains("10th") || lowerRaw.contains("ssc") || lowerRaw.contains("secondary school")) return "10TH_MARKSHEET";
             if (lowerRaw.contains("12th") || lowerRaw.contains("intermediate") || lowerRaw.contains("higher secondary") || lowerRaw.contains("junior college")) return "INTERMEDIATE_MARKSHEET";
@@ -223,10 +276,10 @@ public class OcrExtractionService {
         if (lowerRaw.contains("experience certificate") || lowerRaw.contains("relieving letter") || lowerRaw.contains("service certificate") || (lowerRaw.contains("worked as") && lowerRaw.contains("employment"))) {
             return "EXPERIENCE_CERTIFICATE";
         }
-        if (lowerRaw.contains("oracle") || lowerRaw.contains("microsoft") || lowerRaw.contains("aws") || lowerRaw.contains("google") || lowerRaw.contains("cisco") || lowerRaw.contains("ibm") || lowerRaw.contains("professional certification")) {
+        if (lowerRaw.contains("oracle") || lowerRaw.contains("microsoft") || lowerRaw.contains("aws") || lowerRaw.contains("google") || lowerRaw.contains("cisco") || lowerRaw.contains("ibm") || lowerRaw.contains("professional certification") || lowerRaw.contains("nptel")) {
             return "PROFESSIONAL_CERTIFICATE";
         }
-        if (lowerRaw.contains("course") && (lowerRaw.contains("completion") || lowerRaw.contains("successfully"))) {
+        if (lowerRaw.contains("course") || lowerRaw.contains("completion") || lowerRaw.contains("successfully") || lowerRaw.contains("dbms") || lowerRaw.contains("database")) {
             return "COURSE_CERTIFICATE";
         }
         if (lowerRaw.contains("degree") || lowerRaw.contains("bachelor") || lowerRaw.contains("b.tech") || lowerRaw.contains("m.tech") || lowerRaw.contains("b.e") || lowerRaw.contains("m.e") || lowerRaw.contains("phd")) {
@@ -235,8 +288,11 @@ public class OcrExtractionService {
         if (lowerRaw.contains("diploma")) {
             return "DIPLOMA_CERTIFICATE";
         }
-        if (lowerRaw.contains("certificate of completion") || lowerRaw.contains("certified")) {
-            return "COURSE_CERTIFICATE";
+        if (lowerRaw.contains("secondary school") || lowerRaw.contains("10th class") || lowerRaw.contains("ssc certificate")) {
+            return "SCHOOL_CERTIFICATE";
+        }
+        if (lowerRaw.contains("intermediate") || lowerRaw.contains("12th class") || lowerRaw.contains("higher secondary certificate")) {
+            return "INTERMEDIATE_CERTIFICATE";
         }
         if (lowerRaw.contains("achievement") || lowerRaw.contains("appreciation") || lowerRaw.contains("award")) {
             return "ACHIEVEMENT_CERTIFICATE";
@@ -249,33 +305,80 @@ public class OcrExtractionService {
         if (lowerRaw.contains("transfer certificate")) return "TRANSFER_CERTIFICATE";
         if (lowerRaw.contains("migration certificate")) return "MIGRATION_CERTIFICATE";
         if (lowerRaw.contains("academic transcript")) return "ACADEMIC_TRANSCRIPT";
-        if (lowerRaw.contains("certificate") || lowerRaw.contains("certified")) {
-            return "OTHER_CERTIFICATE";
-        }
-        return "OTHER_DOCUMENT";
+        
+        return "COURSE_CERTIFICATE";
     }
 
     private String extractOrganization(String[] lines, String lowerRaw) {
         String[] wellKnownOrgs = {"Oracle", "Microsoft", "Google", "Amazon", "IBM", "Coursera", "Udemy", "edX", "Stanford", "Harvard", "MIT", "NPTEL", "IIT", "NIT"};
         for (String org : wellKnownOrgs) {
-            if (lowerRaw.contains(org.toLowerCase())) {
+            Pattern p = Pattern.compile("\\b" + Pattern.quote(org) + "\\b", Pattern.CASE_INSENSITIVE);
+            if (p.matcher(lowerRaw).find()) {
                 return org;
             }
         }
-        for (String line : lines) {
-            String trimmed = line.trim();
+
+        String[] orgKeywords = {
+            "university", "institute", "college", "school", "academy",
+            "board of", "education", "technologies", "corporation", "incorporated",
+            "ltd", "trust", "foundation", "polytechnic", "hospital", "center",
+            "centre", "services", "solutions", "labs"
+        };
+
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = lines[i].trim();
             String lower = trimmed.toLowerCase();
-            if (lower.contains("university") || lower.contains("college") || lower.contains("institute") ||
-                lower.contains("school") || lower.contains("academy") || lower.contains("technologies") ||
-                lower.contains("corporation") || lower.contains("inc.") || lower.contains("ltd")) {
-                if (trimmed.length() > 3 && trimmed.length() < 80 && !lower.contains("this is to certify")) {
-                    return trimmed;
+
+            boolean match = false;
+            for (String kw : orgKeywords) {
+                if (lower.contains(kw)) {
+                    match = true;
+                    break;
                 }
             }
+
+            if (match && trimmed.length() > 3 && trimmed.length() < 120 && !lower.contains("this is to certify")) {
+                StringBuilder fullOrg = new StringBuilder(trimmed);
+
+                // Check if preceding line is part of the organization name (e.g. "SAVEETHA" before "INSTITUTE OF MEDICAL...")
+                if (i > 0) {
+                    String prev = lines[i - 1].trim();
+                    String prevLower = prev.toLowerCase();
+                    if (prev.length() > 2 && prev.length() < 60 &&
+                        !prevLower.contains("this is") && !prevLower.contains("certify") &&
+                        !prevLower.contains("date") && !prevLower.contains("no:") &&
+                        !prevLower.contains("sl") && !prevLower.contains("serial") &&
+                        !prev.contains(":") && prev.matches("^[A-Za-z0-9\\s\\-\\.,'&]+$")) {
+                        fullOrg.insert(0, prev + " ");
+                    }
+                }
+
+                // Check if succeeding line is part of organization name (e.g. "(Deemed to be University)")
+                if (i < lines.length - 1) {
+                    String next = lines[i + 1].trim();
+                    String nextLower = next.toLowerCase();
+                    if (next.length() > 2 && next.length() < 60 &&
+                        (nextLower.contains("sciences") || nextLower.contains("university") || nextLower.contains("deemed") || nextLower.contains("technology") || nextLower.contains("engineering")) &&
+                        !fullOrg.toString().toLowerCase().contains(nextLower)) {
+                        fullOrg.append(" ").append(next);
+                    }
+                }
+
+                return fullOrg.toString().replaceAll("\\s+", " ").trim();
+            }
         }
-        if (lines.length > 0 && lines[0].trim().length() > 3 && lines[0].trim().length() < 50) {
-            return lines[0].trim();
+
+        for (String line : lines) {
+            String l = line.trim();
+            String lLower = l.toLowerCase();
+            if (l.length() > 3 && l.length() < 80 &&
+                !lLower.contains("pm") && !lLower.contains("am") && !lLower.contains("battery") &&
+                !lLower.contains("wifi") && !lLower.contains("http") && !l.contains(":") &&
+                !lLower.contains("page ") && l.matches("^[A-Za-z0-9\\s\\-\\.,'&]+$")) {
+                return l;
+            }
         }
+
         return "";
     }
 
@@ -303,8 +406,8 @@ public class OcrExtractionService {
                 if (!val.isEmpty()) return cleanExtractedName(val);
             }
 
-            if (lower.contains("awarded to") || lower.contains("presented to") || lower.contains("this is to certify that") || lower.contains("this certificate is awarded to") || lower.contains("certified to") || lower.contains("certifies that")) {
-                String after = line.replaceAll("(?i).*(awarded to|presented to|this is to certify that|this certificate is awarded to|certified to|certifies that)\\s*", "").trim();
+            if (lower.contains("awarded to") || lower.contains("presented to") || lower.contains("this is to certify that") || lower.contains("this certificate is awarded to") || lower.contains("certified to") || lower.contains("certifies that") || lower.contains("has been admitted to the degree of") || lower.contains("has qualified for")) {
+                String after = line.replaceAll("(?i).*(awarded to|presented to|this is to certify that|this certificate is awarded to|certified to|certifies that|has been admitted to the degree of|has qualified for)\\s*", "").trim();
                 if (after.length() > 2 && !after.contains(":")) {
                     return cleanExtractedName(after);
                 }
@@ -388,13 +491,19 @@ public class OcrExtractionService {
     }
 
     private String extractIssueDate(String[] lines, String lowerRaw) {
-        // Strict word boundary matching to ensure "Candidate" does not trigger "date" if OCR splits it like "Candi date"
-        Pattern datePattern = Pattern.compile("(?i)(?<!candi\\s)\\b(date|issued on|completion date|date of issue|issue date)\\b\\s*[:\\-]?\\s*([A-Za-z0-9,\\s\\-/]+)");
+        // Strict word boundary matching (longest pattern first) to prevent partial key matching
+        Pattern datePattern = Pattern.compile("(?i)(?<!candi\\s)\\b(date of issue|completion date|issue date|date of completion|issued on|date)\\b\\s*[:\\-]?\\s*([A-Za-z0-9,\\s\\-/]+)");
         for (String line : lines) {
             Matcher m = datePattern.matcher(line);
             if (m.find()) {
                 String d = m.group(2).trim();
-                if (d.length() >= 6 && !d.toLowerCase().contains("candidate") && !d.toLowerCase().contains("student")) return d;
+                if (d.toLowerCase().startsWith("of ")) {
+                    d = d.substring(3).trim();
+                }
+                if (d.startsWith(":")) {
+                    d = d.substring(1).trim();
+                }
+                if (d.length() >= 4 && !d.toLowerCase().contains("candidate") && !d.toLowerCase().contains("student")) return d;
             }
         }
         Pattern rawDate = Pattern.compile("\\b(January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},\\s+\\d{4}\\b", Pattern.CASE_INSENSITIVE);

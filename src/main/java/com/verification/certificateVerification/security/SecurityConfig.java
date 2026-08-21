@@ -37,7 +37,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000"));
+        configuration.setAllowedOriginPatterns(Arrays.asList("*"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
@@ -58,14 +58,13 @@ public class SecurityConfig {
 
                 // Public endpoints
                 .requestMatchers("/api/auth/**", "/api/files/**").permitAll()
-                .requestMatchers("/api/certificates/verify").permitAll()
+                .requestMatchers("/api/certificates/verify", "/api/certificates/verify-document").permitAll()
                 .requestMatchers("/api/certificates/student/**").permitAll()
 
-                // Admin protected — certificate issuance requires ADMIN role
-                .requestMatchers("/api/certificates/issue", "/api/certificates/extract", "/api/certificates/register").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
-                .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                // Admin endpoints (admin required)
+                .requestMatchers("/api/certificates/issue", "/api/certificates/extract", "/api/certificates/register", "/api/admin/**").hasAnyAuthority("ADMIN", "ROLE_ADMIN")
 
-                // All other requests require JWT
+                // All other requests require authentication
                 .anyRequest().authenticated()
         );
 

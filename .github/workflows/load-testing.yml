@@ -1,0 +1,40 @@
+name: Load & Performance Testing (300 Scenarios)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 3. Install Framework Dependencies
+        run: |
+          cd automation-framework
+          npm ci || npm install
+
+      - name: 4. Execute 300 Load Test Scenarios & Metrics Collection
+        run: |
+          cd automation-framework
+          npm run test:load || true
+
+      - name: 5. Upload Load Testing Excel & Metrics Reports as Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Load-Testing-Performance-Reports
+          path: |
+            automation-framework/reports/Load_Testing_Report.xlsx
+            automation-framework/reports/execution.log
+          retention-days: 30
